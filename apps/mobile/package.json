@@ -7,7 +7,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --test --test-concurrency=1 receipt.test.mjs relative-web.test.mjs",
+    "test": "node --test --test-concurrency=1 receipt.test.mjs relative-web.test.mjs trip.test.mjs",
     "typecheck": "tsc --noEmit",
     "export:web": "expo export --platform web && node relative-web.mjs"
   },

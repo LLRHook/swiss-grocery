@@ -6,13 +6,21 @@ To load an existing local basket, enter its list number and choose **Open list**
 
 The client uses Expo SDK 58, React Native 0.88 and React 19.3. Run `npm test` to verify the receipt math and `npm run typecheck` to check the UI. `npm run export:web` creates a static build. Open `dist/index.html` directly for a file-only demo. Keep the `dist` folder intact. In this mode no list ID entry or API requests are available. Test the native share sheet on a device before releasing.
 
+## Is another stop worth it?
+
+Choose **Plan stops** and enter a flat CHF cost for each store after the first. With the example, try **0.59** and then **0.60**. At 59 cents, Birch and Cedar together cost CHF 7.41 including travel. At 60 cents the totals tie at CHF 7.42 and Birch wins on fewer stops. Pine's smaller basket never competes. **Download shopping list** on web or **Share shopping list** on mobile gives you one section per store, with two unpriced rows listed separately. Changing the fee stays on the device.
+
+The planner compares sets of stores covering **all priced lines**. It uses the rounded line totals in the receipt, then assigns each line to its cheapest store in the set. It shows the cheapest option for each stop count that reduces the goods total. A new fee only reprices these options. If no store covers all priced lines, the planner shows the minimum number of stops instead of claiming a single-store saving. The fee model ignores distances, order of stops and discounts.
+
+The exact search runs on snapshots with up to 12 stores and at most 2,500,000 combinations of priced lines and store subsets (`priced × 2^stores`). Larger baskets still support individual store comparisons. Clear the field or type more than two decimal places to see how the planner handles an invalid cost.
+
 ## Reproduce the example
 
 With Go modules cached, run these commands in `services/api` with `GOMAXPROCS=2`. The first prints the response from an in-process Fiber request and checks it against [the mobile fixture](apps/mobile/demo.json). The second runs mobile presentation and sharing tests using Node 24.
 
 ```sh
 go test -p 2 -count=1 -v -run 'TestBasketReceipt|TestReceiptEmptyMissingAndFree' ./internal/handlers
-node --test --test-concurrency=1 ../../apps/mobile/receipt.test.mjs
+node --test --test-concurrency=1 ../../apps/mobile/receipt.test.mjs ../../apps/mobile/trip.test.mjs
 ```
 
 For the actual SQL and HTTP router, set **SWISS_GROCERY_TEST_PG_DSN** only to a disposable local PostgreSQL 17 database with schema creation rights. Run the following from `services/api`. The test creates a scratch schema, applies all three migrations, seeds fictional rows, checks the response against the same fixture and drops the schema. It skips when the variable is unset.
