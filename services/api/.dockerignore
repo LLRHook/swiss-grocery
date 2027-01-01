@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+*.log
+coverage.out
+*.test
+*.exe
+/server
+!internal/server/

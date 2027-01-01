@@ -53,10 +53,13 @@ type ShoppingListItem struct {
 }
 
 type OptimizedPlan struct {
-	TotalCost   float64          `json:"total_cost"`
-	Currency    string           `json:"currency"`
-	Savings     float64          `json:"savings"`
-	StorePlans  []StorePlan      `json:"store_plans"`
+	TotalCost           float64     `json:"total_cost"`
+	Currency            string      `json:"currency"`
+	Savings             float64     `json:"savings"`
+	UnpricedLinkedItems int         `json:"unpriced_linked_items"`
+	// Part of UnpricedLinkedItems: offers exist but the unit has no pack conversion.
+	UnitMismatchItems   int         `json:"unit_mismatch_items"`
+	StorePlans          []StorePlan `json:"store_plans"`
 }
 
 type StorePlan struct {
