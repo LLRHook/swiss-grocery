@@ -273,10 +273,11 @@ func (h *ListHandler) RemoveItem(c fiber.Ctx) error {
 //   - Identity: partitioned by shopping_list_items.id so distinct products or
 //     repeated line items sharing the same display name are each priced (or
 //     counted unpriced) independently and never silently dropped.
-//   - Quantities & exact rounding: line prices and worst-case comparison prices
-//     are computed in PostgreSQL NUMERIC using ROUND(price * qty, 2) (with
-//     non-positive quantities defaulting to 1) and returned as exact BIGINT
-//     cents, then summed in int64 in Go to eliminate float rounding/accumulation drift.
+//   - Quantities & exact rounding: amounts become whole packs of the product
+//     (see planPurchase), then price * packs is rounded once per line in exact
+//     int64 cents. Non-positive quantities default to 1. Lines whose unit cannot
+//     be converted are left out of the total and counted in both
+//     unpriced_linked_items and unit_mismatch_items.
 //   - Purchased items: rows with checked = true are excluded from both store
 //     plans and unpriced_linked_items because they are already bought.
 //   - Ordering: deterministic store_id ASC, item_name ASC, item_id ASC; price
@@ -297,20 +298,18 @@ func (h *ListHandler) Optimize(c fiber.Ctx) error {
 					s.id AS store_id,
 					s.name AS store_name,
 					s.slug AS store_slug,
-					(ROUND(
-						sp.current_price * (CASE WHEN sli.quantity > 0 THEN sli.quantity ELSE 1::NUMERIC END),
-						2
-					) * 100)::BIGINT AS line_cents,
-					(ROUND(
-						MAX(sp.current_price) OVER (PARTITION BY sli.id) *
-						(CASE WHEN sli.quantity > 0 THEN sli.quantity ELSE 1::NUMERIC END),
-						2
-					) * 100)::BIGINT AS max_line_cents,
+					CASE WHEN sli.quantity > 0 THEN sli.quantity ELSE 1::NUMERIC END AS quantity,
+					COALESCE(sli.unit, '') AS unit,
+					COALESCE(p.unit, '') AS product_unit,
+					p.unit_quantity AS pack_size,
+					(sp.current_price * 100)::BIGINT AS unit_cents,
+					(MAX(sp.current_price) OVER (PARTITION BY sli.id) * 100)::BIGINT AS max_unit_cents,
 					ROW_NUMBER() OVER (
 						PARTITION BY sli.id
 						ORDER BY sp.current_price ASC NULLS LAST, s.id ASC NULLS LAST
 					) AS rn
 				FROM shopping_list_items sli
+				LEFT JOIN products p ON p.id = sli.product_id
 				LEFT JOIN store_products sp
 					ON sp.product_id = sli.product_id
 					AND sp.in_stock = true
@@ -320,7 +319,8 @@ func (h *ListHandler) Optimize(c fiber.Ctx) error {
 				  AND sli.product_id IS NOT NULL
 				  AND sli.checked = false
 			)
-			SELECT item_name, store_id, store_name, store_slug, line_cents, max_line_cents
+			SELECT item_name, store_id, store_name, store_slug,
+				quantity, unit, product_unit, pack_size, unit_cents, max_unit_cents
 			FROM ranked
 			WHERE rn = 1
 			ORDER BY store_id ASC NULLS LAST, item_name ASC, item_id ASC`,
@@ -337,27 +337,46 @@ func (h *ListHandler) Optimize(c fiber.Ctx) error {
 			worstTotalCents     int64
 			curStoreSubtotal    int64
 			unpricedLinkedItems int
+			unitMismatchItems   int
 			curStoreID          = -1
 			curIdx              = -1
 			itemName            string
 			storeID             sql.NullInt64
 			storeName           sql.NullString
 			storeSlug           sql.NullString
-			lineCents           sql.NullInt64
-			maxLineCents        sql.NullInt64
+			quantity            float64
+			unit                string
+			productUnit         string
+			packSize            sql.NullFloat64
+			unitCents           sql.NullInt64
+			maxUnitCents        sql.NullInt64
 		)
 
 		for rows.Next() {
 			if err := rows.Scan(
 				&itemName, &storeID, &storeName, &storeSlug,
-				&lineCents, &maxLineCents,
+				&quantity, &unit, &productUnit, &packSize, &unitCents, &maxUnitCents,
 			); err != nil {
 				return nil, err
 			}
 
-			if !storeID.Valid || !lineCents.Valid {
+			if !storeID.Valid || !unitCents.Valid || !maxUnitCents.Valid {
 				unpricedLinkedItems++
 				continue
+			}
+			buy, ok := planPurchase(quantity, unit, productUnit, packSize)
+			if !ok {
+				unpricedLinkedItems++
+				unitMismatchItems++
+				continue
+			}
+			lc, err := buy.priceCents(unitCents.Int64)
+			if err != nil {
+				return nil, err
+			}
+			mlc, err := buy.priceCents(maxUnitCents.Int64)
+			if err != nil {
+				return nil, err
 			}
 
 			sid := int(storeID.Int64)
@@ -376,12 +395,6 @@ func (h *ListHandler) Optimize(c fiber.Ctx) error {
 				curStoreID = sid
 				curIdx = len(plans) - 1
 				curStoreSubtotal = 0
-			}
-
-			lc := lineCents.Int64
-			mlc := lc
-			if maxLineCents.Valid {
-				mlc = maxLineCents.Int64
 			}
 
 			plans[curIdx].Items = append(plans[curIdx].Items, models.OptimizedItem{
@@ -404,6 +417,7 @@ func (h *ListHandler) Optimize(c fiber.Ctx) error {
 			Currency:            "CHF",
 			Savings:             centsToCHF(worstTotalCents - totalCents),
 			UnpricedLinkedItems: unpricedLinkedItems,
+			UnitMismatchItems:   unitMismatchItems,
 			StorePlans:          plans,
 		}
 

@@ -213,11 +213,11 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 		return spID
 	}
 
-	// Product A: tricky half-cent exact NUMERIC rounding cases:
+	// Product A: only the CHF in-stock offers count:
 	//   - Aldi 0.80 CHF out-of-stock -> ignored
 	//   - Lidl 0.85 EUR in-stock     -> ignored (non-CHF)
-	//   - Migros 1.15 CHF in-stock   -> cheapest eligible (1.15 * 0.5 = 0.575 -> 0.58)
-	//   - Coop 2.01 CHF in-stock     -> most expensive eligible (2.01 * 0.5 = 1.005 -> 1.01)
+	//   - Migros 1.15 CHF in-stock   -> cheapest eligible
+	//   - Coop 2.01 CHF in-stock     -> most expensive eligible
 	insertOffer(prodA, aldiID, "0.80", "CHF", false)
 	insertOffer(prodA, lidlID, "0.85", "EUR", true)
 	spMigrosA := insertOffer(prodA, migrosID, "1.15", "CHF", true)
@@ -412,7 +412,7 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 		return out.ID
 	}
 
-	// Fractional half-cent item (1.15 * 0.5 = 0.575 -> 0.58; worst 2.01 * 0.5 = 1.005 -> 1.01; savings 0.43)
+	// Half a liter still needs one whole 1-liter pack (1.15; worst 2.01; savings 0.86)
 	addItem(&prodA, "Bio Milch", 0.5, "liter")
 	// Duplicate display name, distinct product (1.45 * 3 = 4.35; worst 1.95 * 3 = 5.85; savings 1.50)
 	addItem(&prodB, "Bio Milch", 3, "liter")
@@ -446,9 +446,9 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 	}
 
 	// Verify Optimize exact PostgreSQL NUMERIC arithmetic via leading-zero alias:
-	//   Migros: 0.58 + 2.30 = 2.88 (2 items)
+	//   Migros: 1.15 + 2.30 = 3.45 (2 items)
 	//   Denner: 4.35 (1 item)
-	//   TotalCost = 7.23, Savings = 0.43 + 1.50 + 1.72 = 3.65, UnpricedLinkedItems = 3
+	//   TotalCost = 7.80, Savings = 0.86 + 1.50 + 1.72 = 4.08, UnpricedLinkedItems = 3
 	resp, err = apiApp.Test(httptest.NewRequest("GET", fmt.Sprintf("/api/v1/lists/0%d/optimize", listID), nil))
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("optimize failed: %v %v", err, resp)
@@ -457,13 +457,13 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 	_ = json.NewDecoder(resp.Body).Decode(&plan)
 	_ = resp.Body.Close()
 
-	if plan.TotalCost != 7.23 || plan.Savings != 3.65 || plan.Currency != "CHF" || plan.UnpricedLinkedItems != 3 {
-		t.Fatalf("exact Postgres NUMERIC optimize mismatch: got %+v, want total=7.23 savings=3.65 currency=CHF unpriced=3", plan)
+	if plan.TotalCost != 7.80 || plan.Savings != 4.08 || plan.Currency != "CHF" || plan.UnpricedLinkedItems != 3 {
+		t.Fatalf("exact Postgres NUMERIC optimize mismatch: got %+v, want total=7.80 savings=4.08 currency=CHF unpriced=3", plan)
 	}
 	if len(plan.StorePlans) != 2 {
 		t.Fatalf("expected 2 store plans (Migros, Denner), got %+v", plan.StorePlans)
 	}
-	if plan.StorePlans[0].Store.ID != migrosID || plan.StorePlans[0].Subtotal != 2.88 || len(plan.StorePlans[0].Items) != 2 {
+	if plan.StorePlans[0].Store.ID != migrosID || plan.StorePlans[0].Subtotal != 3.45 || len(plan.StorePlans[0].Items) != 2 {
 		t.Fatalf("unexpected Migros plan: %+v", plan.StorePlans[0])
 	}
 	if plan.StorePlans[1].Store.ID != dennerID || plan.StorePlans[1].Subtotal != 4.35 || len(plan.StorePlans[1].Items) != 1 {
@@ -479,7 +479,7 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 	}
 
 	// DELETE duplicate item via canonical/alias path invalidates cache immediately:
-	//   Remaining Migros: 0.58; Denner: 4.35 -> TotalCost = 4.93, Savings = 0.43 + 1.50 = 1.93, Unpriced = 3.
+	//   Remaining Migros: 1.15; Denner: 4.35 -> TotalCost = 5.50, Savings = 0.86 + 1.50 = 2.36, Unpriced = 3.
 	delReq := httptest.NewRequest("DELETE", fmt.Sprintf("/api/v1/lists/%d/items/0%d", listID, dupItemID), nil)
 	resp, err = apiApp.Test(delReq)
 	if err != nil || resp.StatusCode != 200 {
@@ -494,8 +494,8 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 	var afterDel models.OptimizedPlan
 	_ = json.NewDecoder(resp.Body).Decode(&afterDel)
 	_ = resp.Body.Close()
-	if afterDel.TotalCost != 4.93 || afterDel.Savings != 1.93 || afterDel.UnpricedLinkedItems != 3 {
-		t.Fatalf("post-delete optimize mismatch: got %+v, want total=4.93 savings=1.93 unpriced=3", afterDel)
+	if afterDel.TotalCost != 5.50 || afterDel.Savings != 2.36 || afterDel.UnpricedLinkedItems != 3 {
+		t.Fatalf("post-delete optimize mismatch: got %+v, want total=5.50 savings=2.36 unpriced=3", afterDel)
 	}
 
 	// Re-adding via POST /lists/<id>/items invalidates the cached alias immediately without ClearCache.
@@ -507,7 +507,7 @@ func TestPostgresIntegration_RealMigrationsAndEndToEndAPI(t *testing.T) {
 	var afterReadd models.OptimizedPlan
 	_ = json.NewDecoder(resp.Body).Decode(&afterReadd)
 	_ = resp.Body.Close()
-	if afterReadd.TotalCost != 7.23 || afterReadd.Savings != 3.65 || afterReadd.UnpricedLinkedItems != 3 {
-		t.Fatalf("post-readd optimize mismatch (stale cache?): got %+v, want total=7.23 savings=3.65 unpriced=3", afterReadd)
+	if afterReadd.TotalCost != 7.80 || afterReadd.Savings != 4.08 || afterReadd.UnpricedLinkedItems != 3 {
+		t.Fatalf("post-readd optimize mismatch (stale cache?): got %+v, want total=7.80 savings=4.08 unpriced=3", afterReadd)
 	}
 }

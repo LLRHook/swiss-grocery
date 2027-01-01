@@ -261,7 +261,7 @@ func newSyntheticCatalog(numProducts, basketItems int) *synthCatalog {
 			productID: intPtr(p.id),
 			name:      p.name,
 			quantity:  1,
-			unit:      strPtr(p.unit),
+			unit:      strPtr("pack"), // one pack each, whatever the pack holds
 			checked:   false,
 		})
 	}
@@ -500,7 +500,7 @@ func (c *synthConn) QueryContext(ctx context.Context, query string, args []drive
 	}
 
 	// 1. Upgraded ListHandler.Optimize (CTE with LEFT JOIN on in-stock CHF offers,
-	// ROW_NUMBER + MAX partitioned by sli.id, exact NUMERIC rounding to BIGINT cents,
+	// ROW_NUMBER + MAX partitioned by sli.id, raw amounts and prices for Go to convert,
 	// excluding checked=true items, preserving unpriced linked items as store_id=NULL)
 	if strings.HasPrefix(nq, "WITH ranked AS") && strings.Contains(nq, "FROM shopping_list_items sli") {
 		listID, err := toIntArg(args[0].Value)
@@ -519,8 +519,11 @@ func (c *synthConn) QueryContext(ctx context.Context, query string, args []drive
 			storeID      int
 			storeName    string
 			storeSlug    string
-			lineCents    int64
-			maxLineCents int64
+			qty          float64
+			unit         string
+			unitCents    int64
+			maxUnitCents int64
+			product      synthProduct
 		}
 		winners := make([]winRow, 0, len(items))
 
@@ -574,8 +577,11 @@ func (c *synthConn) QueryContext(ctx context.Context, query string, args []drive
 				storeID:      st.id,
 				storeName:    st.name,
 				storeSlug:    st.slug,
-				lineCents:    roundNumericCents(bestSP.currentPrice, qty),
-				maxLineCents: roundNumericCents(maxUnitPrice, qty),
+				qty:          qty,
+				unit:         nullableStr(it.unit, true).(string),
+				unitCents:    roundNumericCents(bestSP.currentPrice, 1),
+				maxUnitCents: roundNumericCents(maxUnitPrice, 1),
+				product:      c.cat.productsByID[*it.productID],
 			})
 		}
 
@@ -595,16 +601,16 @@ func (c *synthConn) QueryContext(ctx context.Context, query string, args []drive
 		rows := make([][]driver.Value, 0, len(winners))
 		for _, w := range winners {
 			if !w.priced {
-				rows = append(rows, []driver.Value{w.itemName, nil, nil, nil, nil, nil})
+				rows = append(rows, []driver.Value{w.itemName, nil, nil, nil, float64(1), "", "", nil, nil, nil})
 			} else {
 				rows = append(rows, []driver.Value{
 					w.itemName, int64(w.storeID), w.storeName, w.storeSlug,
-					w.lineCents, w.maxLineCents,
+					w.qty, w.unit, w.product.unit, nullableFloat(w.product.unitQuantity), w.unitCents, w.maxUnitCents,
 				})
 			}
 		}
 		return c.wrapRows(
-			[]string{"item_name", "store_id", "store_name", "store_slug", "line_cents", "max_line_cents"},
+			[]string{"item_name", "store_id", "store_name", "store_slug", "quantity", "unit", "product_unit", "pack_size", "unit_cents", "max_unit_cents"},
 			rows,
 		), nil
 	}

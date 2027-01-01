@@ -350,7 +350,7 @@ func TestListGetSingleQueryNullUnitAndLifecycleInvalidation(t *testing.T) {
 	_ = json.NewDecoder(resp.Body).Decode(&beforePlan)
 	_ = resp.Body.Close()
 
-	addBody := bytes.NewBufferString(`{"product_id": 10, "name": "Fresh Butter", "quantity": 1, "unit": "piece"}`)
+	addBody := bytes.NewBufferString(`{"product_id": 10, "name": "Fresh Butter", "quantity": 1, "unit": "pack"}`)
 	addReq := httptest.NewRequest("POST", "/api/v1/lists/1/items", addBody)
 	addReq.Header.Set("Content-Type", "application/json")
 	resp, err = app.Test(addReq)
@@ -686,7 +686,7 @@ func TestCanonicalIDAliasesCacheCoherenceAndValidation(t *testing.T) {
 
 	// 2. Mutation on "/lists/1/items" MUST invalidate reads on alias "/lists/01/optimize".
 	addReq := httptest.NewRequest("POST", "/api/v1/lists/1/items",
-		bytes.NewBufferString(`{"product_id": 10, "name": "Butter", "quantity": 2, "unit": "piece"}`))
+		bytes.NewBufferString(`{"product_id": 10, "name": "Butter", "quantity": 2, "unit": "pack"}`))
 	addReq.Header.Set("Content-Type", "application/json")
 	resp, err := app.Test(addReq)
 	if err != nil || resp.StatusCode != 201 {
@@ -782,7 +782,7 @@ func TestOptimizePostMutationReaderDoesNotJoinStaleInFlight(t *testing.T) {
 	cat.setQueryDelay(0)
 
 	addReq := httptest.NewRequest("POST", "/api/v1/lists/1/items",
-		bytes.NewBufferString(`{"product_id": 10, "name": "New Item", "quantity": 2, "unit": "piece"}`))
+		bytes.NewBufferString(`{"product_id": 10, "name": "New Item", "quantity": 2, "unit": "pack"}`))
 	addReq.Header.Set("Content-Type", "application/json")
 	resp, err := app.Test(addReq)
 	if err != nil || resp.StatusCode != 201 {

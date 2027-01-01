@@ -16,6 +16,25 @@ test('mixed receipt uses rounded server cents and distinguishes missing products
   assert.equal(view.lines[3].source, 'Unknown');
 });
 
+test('recipe amounts show the packs charged and unconvertible units say so', () => {
+  const receipt = {
+    list_id: 1, name: 'Recipe', currency: 'CHF', priced: 1, subtotal_cents: 270,
+    stores: [{ store_id: 1, store: 'Birch', priced: 1, subtotal_cents: 270, extra_cents: 0 }],
+    lines: [
+      { item_id: 1, product_id: 1, name: 'Flour', quantity: 600, unit: 'g', price_unit: '500 g pack', charged_quantity: 2,
+        offers: [{ store_id: 1, store: 'Birch', unit_cents: 135, line_cents: 270 }] },
+      { item_id: 2, product_id: 2, name: 'Cheese', quantity: 200, unit: 'g', unit_mismatch: true, offers: [] },
+    ],
+  };
+  const view = viewReceipt(validateReceipt(receipt, 1), null);
+  assert.equal(view.lines[0].detail, 'Birch · 2 × CHF 1.35 per 500 g pack');
+  assert.equal(view.lines[1].detail, 'Not priced: cannot convert g to packs');
+  assert.equal(view.label, 'Partial subtotal');
+  // A receipt from an API that never converted units is refused, not displayed.
+  delete receipt.lines[0].price_unit;
+  assert.throws(() => validateReceipt(receipt, 1));
+});
+
 test('selected store drives the receipt and shared text, including missing lines', () => {
   const cedar = viewReceipt(demo, 102);
   assert.equal(cedar.lines[0].amount, 'CHF 1.01');

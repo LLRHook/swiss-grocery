@@ -57,6 +57,8 @@ type OptimizedPlan struct {
 	Currency            string      `json:"currency"`
 	Savings             float64     `json:"savings"`
 	UnpricedLinkedItems int         `json:"unpriced_linked_items"`
+	// Part of UnpricedLinkedItems: offers exist but the unit has no pack conversion.
+	UnitMismatchItems   int         `json:"unit_mismatch_items"`
 	StorePlans          []StorePlan `json:"store_plans"`
 }
 

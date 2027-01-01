@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { money, sourceTime, type Receipt } from './receipt';
+import { missingReason, money, priceBasis, sourceTime, type Receipt } from './receipt';
 import { buildTrips, priceTrips, stopCost, tripText, type Trip } from './trip';
 
 type Props = {
@@ -99,7 +99,7 @@ const ShoppingList = memo(function ShoppingList({ stops, receipt }: { stops: Tri
                 <Text style={[s.strong, s.grow]}>{line.name} × {[line.quantity, line.unit].filter(Boolean).join(' ')}</Text>
                 <Text style={s.price}>{money(offer.line_cents)}</Text>
               </View>
-              <Text style={s.note}>{money(offer.unit_cents)} per {line.unit || 'item'}</Text>
+              <Text style={s.note}>{priceBasis(line, offer)}</Text>
               <Text style={s.note}>Source time · {sourceTime(offer.last_scraped_at)}</Text>
             </View>
           ))}
@@ -110,7 +110,7 @@ const ShoppingList = memo(function ShoppingList({ stops, receipt }: { stops: Tri
         {receipt.lines.filter(line => !line.offers.length).map(line =>
           <Text style={s.note} key={line.item_id}>
             {line.name} × {[line.quantity, line.unit].filter(Boolean).join(' ')}
-            {line.product_id === null ? ' · No linked product' : ' · No in-stock CHF offer'}
+            {' · ' + missingReason(line)}
           </Text>)}
       </View>}
     </>

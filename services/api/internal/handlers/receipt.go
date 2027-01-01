@@ -22,12 +22,18 @@ type receiptOffer struct {
 }
 
 type receiptLine struct {
-	ItemID    int            `json:"item_id"`
-	ProductID *int           `json:"product_id"`
-	Name      string         `json:"name"`
-	Quantity  float64        `json:"quantity"`
-	Unit      string         `json:"unit"`
-	Offers    []receiptOffer `json:"offers"`
+	ItemID    int     `json:"item_id"`
+	ProductID *int    `json:"product_id"`
+	Name      string  `json:"name"`
+	Quantity  float64 `json:"quantity"`
+	Unit      string  `json:"unit"`
+	// What one unit_cents buys and how many of those the line is charged for.
+	// Both are absent from lines without a price.
+	PriceUnit string  `json:"price_unit,omitempty"`
+	Charged   float64 `json:"charged_quantity,omitempty"`
+	// The product has offers, but this unit cannot be converted into its packs.
+	UnitMismatch bool           `json:"unit_mismatch,omitempty"`
+	Offers       []receiptOffer `json:"offers"`
 }
 
 type storeComparison struct {
@@ -53,21 +59,20 @@ type basketReceipt struct {
 // without offers. The outer list row distinguishes empty lists from unknown IDs.
 const receiptSQL = `SELECT sl.name, sli.id, sli.product_id, COALESCE(sli.name, ''),
 	CASE WHEN sli.quantity > 0 THEN sli.quantity ELSE 1::NUMERIC END,
-	COALESCE(sli.unit, ''),
+	COALESCE(sli.unit, ''), COALESCE(p.unit, ''), p.unit_quantity,
 	COALESCE(json_agg(json_build_object(
 		'store_id', s.id, 'store', s.name,
 		'unit_cents', (sp.current_price * 100)::BIGINT,
-		'line_cents', (ROUND(sp.current_price *
-			(CASE WHEN sli.quantity > 0 THEN sli.quantity ELSE 1::NUMERIC END), 2) * 100)::BIGINT,
 		'last_scraped_at', sp.last_scraped_at
 	) ORDER BY sp.current_price, s.id) FILTER (WHERE s.id IS NOT NULL), '[]') AS offers
 	FROM shopping_lists sl
 	LEFT JOIN shopping_list_items sli ON sli.list_id = sl.id AND sli.checked = false
+	LEFT JOIN products p ON p.id = sli.product_id
 	LEFT JOIN store_products sp ON sp.product_id = sli.product_id
 		AND sp.in_stock = true AND sp.currency = 'CHF'
 	LEFT JOIN stores s ON s.id = sp.store_id
 	WHERE sl.id = $1
-	GROUP BY sl.id, sli.id
+	GROUP BY sl.id, sli.id, p.id
 	ORDER BY sli.id`
 
 // Receipt compares the same remaining basket across eligible stores.
@@ -102,7 +107,9 @@ func (h *ListHandler) loadReceipt(ctx context.Context, id int) ([]byte, error) {
 		var itemID sql.NullInt64
 		var line receiptLine
 		var offers []byte
-		if err := rows.Scan(&result.Name, &itemID, &line.ProductID, &line.Name, &line.Quantity, &line.Unit, &offers); err != nil {
+		var productUnit string
+		var packSize sql.NullFloat64
+		if err := rows.Scan(&result.Name, &itemID, &line.ProductID, &line.Name, &line.Quantity, &line.Unit, &productUnit, &packSize, &offers); err != nil {
 			return nil, err
 		}
 		found = true
@@ -112,6 +119,20 @@ func (h *ListHandler) loadReceipt(ctx context.Context, id int) ([]byte, error) {
 		line.ItemID = int(itemID.Int64)
 		if err := json.Unmarshal(offers, &line.Offers); err != nil {
 			return nil, err
+		}
+		if len(line.Offers) > 0 {
+			buy, ok := planPurchase(line.Quantity, line.Unit, productUnit, packSize)
+			if ok {
+				line.PriceUnit, line.Charged = buy.priceUnit, float64(buy.millis)/1000
+				for i := range line.Offers {
+					if line.Offers[i].LineCents, err = buy.priceCents(line.Offers[i].UnitCents); err != nil {
+						return nil, err
+					}
+				}
+			} else {
+				line.UnitMismatch = true
+				line.Offers = []receiptOffer{}
+			}
 		}
 		for i, offer := range line.Offers {
 			if offer.LastScrapedAt != nil {

@@ -12,6 +12,10 @@ type Line = {
   name: string;
   quantity: number;
   unit: string;
+  // What one unit_cents buys and how many of those the line is charged for.
+  price_unit?: string;
+  charged_quantity?: number;
+  unit_mismatch?: boolean;
   offers: Offer[];
 };
 
@@ -64,6 +68,8 @@ export function validateReceipt(value: Receipt, id: number) {
         (line.product_id === null ? line.offers.length > 0 : !Number.isInteger(line.product_id))) {
       throw new Error('Invalid line');
     }
+    // An API without pack conversion would charge one pack per gram.
+    if (line.offers.length && (!line.price_unit || !(line.charged_quantity! > 0))) throw new Error('Unconverted line');
     previous = line.item_id;
     for (const [index, offer] of line.offers.entries()) {
       const store = stores.get(offer.store_id) ?? { name: offer.store, count: 0, total: 0, lastItem: 0 };
@@ -99,6 +105,17 @@ export function validateReceipt(value: Receipt, id: number) {
   return value;
 }
 
+// "CHF 2.40 per 500 g pack", led by the pack count when it differs from the list amount.
+export function priceBasis(line: Line, offer: Offer) {
+  const count = line.charged_quantity === line.quantity ? '' : `${line.charged_quantity} × `;
+  return `${count}${money(offer.unit_cents)} per ${line.price_unit}`;
+}
+
+export function missingReason(line: Line) {
+  if (line.product_id === null) return 'No linked product';
+  return line.unit_mismatch ? `Not priced: cannot convert ${line.unit} to packs` : 'No in-stock CHF offer';
+}
+
 function selectOffer(line: Line, storeID: number | null) {
   return storeID === null ? line.offers[0] : line.offers.find(o => o.store_id === storeID);
 }
@@ -110,14 +127,13 @@ export function viewReceipt(receipt: Receipt, storeID: number | null) {
   const total = receipt.lines.length;
   const lines = receipt.lines.map(line => {
     const offer = selectOffer(line, store?.store_id ?? null);
-    const missing = line.product_id === null ? 'No linked product' :
-      line.offers.length ? 'Unavailable at this store' : 'No in-stock CHF offer';
+    const missing = line.offers.length ? 'Unavailable at this store' : missingReason(line);
     return {
       id: line.item_id,
       name: line.name,
       quantity: [line.quantity, line.unit].filter(Boolean).join(' '),
       amount: offer ? money(offer.line_cents) : null,
-      detail: offer ? `${offer.store} · ${money(offer.unit_cents)} per ${line.unit || 'item'}` : missing,
+      detail: offer ? `${offer.store} · ${priceBasis(line, offer)}` : missing,
       source: sourceTime(offer?.last_scraped_at),
     };
   });

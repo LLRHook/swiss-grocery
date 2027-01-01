@@ -15,7 +15,7 @@ import (
 )
 
 func (c *synthConn) receiptRows(id int) (driver.Rows, error) {
-	cols := []string{"list", "id", "product", "name", "quantity", "unit", "offers"}
+	cols := []string{"list", "id", "product", "name", "quantity", "unit", "product_unit", "pack_size", "offers"}
 	list, ok := c.cat.lists[id]
 	if !ok {
 		return c.wrapRows(cols, nil), nil
@@ -30,13 +30,17 @@ func (c *synthConn) receiptRows(id int) (driver.Rows, error) {
 			qty = 1
 		}
 		offers := []receiptOffer{}
+		var product synthProduct
+		if it.productID != nil {
+			product = c.cat.productsByID[*it.productID]
+		}
 		if it.productID != nil {
 			for _, p := range c.cat.pricesByProduct[*it.productID] {
 				if !p.inStock || p.currency != "CHF" {
 					continue
 				}
 				offer := receiptOffer{StoreID: p.storeID, Store: c.cat.stores[p.storeID].name,
-					UnitCents: roundNumericCents(p.currentPrice, 1), LineCents: roundNumericCents(p.currentPrice, qty)}
+					UnitCents: roundNumericCents(p.currentPrice, 1)}
 				if !p.lastScrapedAt.IsZero() {
 					offer.LastScrapedAt = &p.lastScrapedAt
 				}
@@ -53,10 +57,10 @@ func (c *synthConn) receiptRows(id int) (driver.Rows, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, []driver.Value{list.name, int64(it.id), nullableInt(it.productID), it.name, qty, nullableStr(it.unit, true), raw})
+		rows = append(rows, []driver.Value{list.name, int64(it.id), nullableInt(it.productID), it.name, qty, nullableStr(it.unit, true), product.unit, nullableFloat(product.unitQuantity), raw})
 	}
 	if len(rows) == 0 {
-		rows = append(rows, []driver.Value{list.name, nil, nil, "", float64(1), "", []byte("[]")})
+		rows = append(rows, []driver.Value{list.name, nil, nil, "", float64(1), "", "", nil, []byte("[]")})
 	}
 	return c.wrapRows(cols, rows), nil
 }
@@ -67,6 +71,9 @@ func demoBasket() *synthCatalog {
 	cat.stores[101] = synthStore{id: 101, name: "Birch"}
 	cat.stores[102] = synthStore{id: 102, name: "Cedar"}
 	cat.stores[103] = synthStore{id: 103, name: "Pine"}
+	cat.productsByID[1] = synthProduct{id: 1, unit: "kg"} // loose, priced per kilogram
+	cat.productsByID[2] = synthProduct{id: 2, unit: "piece"}
+	cat.productsByID[3] = synthProduct{id: 3, unit: "piece"}
 	stamp := time.Date(2025, 4, 12, 8, 30, 0, 0, time.UTC)
 	cat.pricesByProduct[1] = []synthStoreProduct{
 		{storeID: 102, currentPrice: 2.01, currency: "CHF", inStock: true},

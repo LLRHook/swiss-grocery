@@ -1,4 +1,4 @@
-import { money, sourceTime, type Offer, type Receipt } from './receipt.ts';
+import { missingReason, money, priceBasis, sourceTime, type Offer, type Receipt } from './receipt.ts';
 
 type Line = Receipt['lines'][number];
 type Stop = { id: number; store: string; subtotal: number; items: { line: Line; offer: Offer }[] };
@@ -128,14 +128,14 @@ export function tripText(receipt: Receipt, trip: Trip, example: boolean) {
     for (const { line, offer } of stop.items) {
       const quantity = [line.quantity, line.unit].filter(Boolean).join(' ');
       result.push('[ ] ' + line.name + ' × ' + quantity + ' · ' + money(offer.line_cents),
-        '    ' + money(offer.unit_cents) + ' per ' + (line.unit || 'item') + ' · ' + sourceTime(offer.last_scraped_at));
+        '    ' + priceBasis(line, offer) + ' · ' + sourceTime(offer.last_scraped_at));
     }
   }
   if (missing.length) {
     result.push('', 'Missing · Excluded from the estimate');
     for (const line of missing) {
       result.push('[ ] ' + line.name + ' × ' + [line.quantity, line.unit].filter(Boolean).join(' ') +
-        (line.product_id === null ? ' · No linked product' : ' · No in-stock CHF offer'));
+        ' · ' + missingReason(line));
     }
   }
   result.push('', 'Goods · ' + money(trip.goods), 'Additional stops · ' + money(trip.travel),

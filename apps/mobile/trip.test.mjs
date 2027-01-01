@@ -17,7 +17,7 @@ function basket(rows) {
       offers.push({ store_id: s + 1, store: market.store, unit_cents: cents, line_cents: cents });
     });
     offers.sort((a, b) => a.unit_cents - b.unit_cents || a.store_id - b.store_id);
-    return { item_id: i + 1, product_id: 1, name: 'Apples', unit: 'each', quantity: 1, offers };
+    return { item_id: i + 1, product_id: 1, name: 'Apples', unit: 'each', quantity: 1, price_unit: 'each', charged_quantity: 1, offers };
   });
   const priced = lines.filter(line => line.offers.length > 0);
   const total = priced.reduce((sum, line) => sum + line.offers[0].line_cents, 0);
@@ -72,6 +72,16 @@ test('shopping list includes missing rows, the extra cost, rounded prices and so
   assert.equal(text.match(/\[ \]/g).length, 5);
   assert.doesNotMatch(text, /Pine/);
   assert.match(tripText(demo, best, false), /^Local list #1/);
+});
+
+test('shopping list shows packs to buy and lines whose unit cannot be converted', () => {
+  const receipt = basket([[270], [null]]);
+  Object.assign(receipt.lines[0], { name: 'Flour', quantity: 600, unit: 'g', price_unit: '500 g pack', charged_quantity: 2 });
+  receipt.lines[0].offers[0].unit_cents = 135;
+  Object.assign(receipt.lines[1], { name: 'Sugar', quantity: 2, unit: 'tbsp', unit_mismatch: true });
+  const text = tripText(receipt, priceTrips(buildTrips(receipt), 0).best, false);
+  assert.match(text, /Flour × 600 g · CHF 2\.70\n    2 × CHF 1\.35 per 500 g pack/);
+  assert.match(text, /Sugar × 2 tbsp · Not priced: cannot convert tbsp to packs/);
 });
 
 test('no single store can price the basket', () => {

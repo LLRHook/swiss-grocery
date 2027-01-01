@@ -9,6 +9,8 @@
       "name": "Pears",
       "quantity": 0.5,
       "unit": "kg",
+      "price_unit": "kg",
+      "charged_quantity": 0.5,
       "offers": [
         {
           "store_id": 101,
@@ -32,6 +34,8 @@
       "name": "Oats",
       "quantity": 2,
       "unit": "pack",
+      "price_unit": "pack",
+      "charged_quantity": 2,
       "offers": [
         {
           "store_id": 102,
@@ -62,6 +66,8 @@
       "name": "Pears",
       "quantity": 1.25,
       "unit": "kg",
+      "price_unit": "kg",
+      "charged_quantity": 1.25,
       "offers": [
         {
           "store_id": 101,
