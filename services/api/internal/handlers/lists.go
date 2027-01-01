@@ -49,6 +49,7 @@ type ListHandler struct {
 	db            *sql.DB
 	listCache     *cache.Cache[int, []byte]
 	optimizeCache *cache.Cache[int, []byte]
+	receiptCache  *cache.Cache[int, []byte]
 }
 
 func NewListHandler(db *sql.DB) *ListHandler {
@@ -60,6 +61,7 @@ func NewListHandlerWithCache(db *sql.DB, cfg ListCacheConfig) *ListHandler {
 		db:            db,
 		listCache:     cache.New[int, []byte](cfg.MaxEntries, cfg.TTL),
 		optimizeCache: cache.New[int, []byte](cfg.MaxEntries, cfg.TTL),
+		receiptCache:  cache.New[int, []byte](cfg.MaxEntries, cfg.TTL),
 	}
 }
 
@@ -73,6 +75,7 @@ func (h *ListHandler) CacheStats() (listStats, optimizeStats cache.Stats) {
 func (h *ListHandler) ClearCache() {
 	h.listCache.Clear()
 	h.optimizeCache.Clear()
+	h.receiptCache.Clear()
 }
 
 func (h *ListHandler) invalidateList(listID int) {
@@ -81,6 +84,7 @@ func (h *ListHandler) invalidateList(listID int) {
 	}
 	h.listCache.Delete(listID)
 	h.optimizeCache.Delete(listID)
+	h.receiptCache.Delete(listID)
 }
 
 func centsToCHF(cents int64) float64 {

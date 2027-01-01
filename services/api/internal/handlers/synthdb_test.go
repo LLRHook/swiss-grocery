@@ -493,6 +493,12 @@ func (c *synthConn) QueryContext(ctx context.Context, query string, args []drive
 	c.cat.mu.RLock()
 	defer c.cat.mu.RUnlock()
 
+	if query == receiptSQL {
+		id, err := toIntArg(args[0].Value)
+		if err != nil { return nil, err }
+		return c.receiptRows(id)
+	}
+
 	// 1. Upgraded ListHandler.Optimize (CTE with LEFT JOIN on in-stock CHF offers,
 	// ROW_NUMBER + MAX partitioned by sli.id, exact NUMERIC rounding to BIGINT cents,
 	// excluding checked=true items, preserving unpriced linked items as store_id=NULL)

@@ -1,0 +1,124 @@
+{
+  "list_id": 1,
+  "name": "Saturday market",
+  "currency": "CHF",
+  "lines": [
+    {
+      "item_id": 1,
+      "product_id": 1,
+      "name": "Pears",
+      "quantity": 0.5,
+      "unit": "kg",
+      "offers": [
+        {
+          "store_id": 101,
+          "store": "Birch",
+          "unit_cents": 115,
+          "line_cents": 58,
+          "last_scraped_at": "2025-04-12T08:30:00Z"
+        },
+        {
+          "store_id": 102,
+          "store": "Cedar",
+          "unit_cents": 201,
+          "line_cents": 101,
+          "last_scraped_at": null
+        }
+      ]
+    },
+    {
+      "item_id": 2,
+      "product_id": 2,
+      "name": "Oats",
+      "quantity": 2,
+      "unit": "pack",
+      "offers": [
+        {
+          "store_id": 102,
+          "store": "Cedar",
+          "unit_cents": 240,
+          "line_cents": 480,
+          "last_scraped_at": null
+        },
+        {
+          "store_id": 103,
+          "store": "Pine",
+          "unit_cents": 250,
+          "line_cents": 500,
+          "last_scraped_at": "2025-04-12T08:30:00Z"
+        },
+        {
+          "store_id": 101,
+          "store": "Birch",
+          "unit_cents": 270,
+          "line_cents": 540,
+          "last_scraped_at": "2025-04-12T08:30:00Z"
+        }
+      ]
+    },
+    {
+      "item_id": 3,
+      "product_id": 1,
+      "name": "Pears",
+      "quantity": 1.25,
+      "unit": "kg",
+      "offers": [
+        {
+          "store_id": 101,
+          "store": "Birch",
+          "unit_cents": 115,
+          "line_cents": 144,
+          "last_scraped_at": "2025-04-12T08:30:00Z"
+        },
+        {
+          "store_id": 102,
+          "store": "Cedar",
+          "unit_cents": 201,
+          "line_cents": 251,
+          "last_scraped_at": null
+        }
+      ]
+    },
+    {
+      "item_id": 4,
+      "product_id": 3,
+      "name": "Flour",
+      "quantity": 1,
+      "unit": "bag",
+      "offers": []
+    },
+    {
+      "item_id": 5,
+      "product_id": null,
+      "name": "Flowers",
+      "quantity": 1,
+      "unit": "",
+      "offers": []
+    }
+  ],
+  "priced": 3,
+  "subtotal_cents": 682,
+  "stores": [
+    {
+      "store_id": 101,
+      "store": "Birch",
+      "priced": 3,
+      "subtotal_cents": 742,
+      "extra_cents": 60
+    },
+    {
+      "store_id": 102,
+      "store": "Cedar",
+      "priced": 3,
+      "subtotal_cents": 832,
+      "extra_cents": 150
+    },
+    {
+      "store_id": 103,
+      "store": "Pine",
+      "priced": 1,
+      "subtotal_cents": 500,
+      "extra_cents": null
+    }
+  ]
+}

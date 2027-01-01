@@ -40,6 +40,7 @@ func newTestApp(cat *synthCatalog, cacheEnabled bool) (*fiber.App, *ListHandler,
 	api.Post("/lists/:id/items", lh.AddItem)
 	api.Delete("/lists/:id/items/:itemId", lh.RemoveItem)
 	api.Get("/lists/:id/optimize", lh.Optimize)
+	api.Get("/lists/:id/receipt", lh.Receipt)
 
 	return app, lh, ph, func() { _ = db.Close() }
 }

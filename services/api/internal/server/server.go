@@ -58,6 +58,7 @@ func New(db *sql.DB, opts Options) *fiber.App {
 	api.Post("/lists/:id/items", listHandler.AddItem)
 	api.Delete("/lists/:id/items/:itemId", listHandler.RemoveItem)
 	api.Get("/lists/:id/optimize", listHandler.Optimize)
+	api.Get("/lists/:id/receipt", listHandler.Receipt)
 
 	recipeHandler := handlers.NewRecipeHandler(db)
 	api.Get("/recipes", recipeHandler.List)

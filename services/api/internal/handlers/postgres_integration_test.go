@@ -116,7 +116,7 @@ func openIsolatedPostgresSchema(t *testing.T) (*sql.DB, string) {
 	}
 
 	migDir := migrationsDir(t)
-	for _, name := range []string{"001_initial.sql", "002_performance_indexes.sql"} {
+	for _, name := range []string{"001_initial.sql", "002_performance_indexes.sql", "003_optional_offer_time.sql"} {
 		sqlBytes, err := os.ReadFile(filepath.Join(migDir, name))
 		if err != nil {
 			t.Fatalf("read migration %s: %v", name, err)

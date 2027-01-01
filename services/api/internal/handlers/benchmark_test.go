@@ -50,6 +50,14 @@ func BenchmarkListOptimize150_Warm(b *testing.B) {
 	runEndpointBench(b, newSyntheticCatalog(500, 150), true, "/api/v1/lists/1/optimize")
 }
 
+func BenchmarkReceipt150_Cold(b *testing.B) {
+	runEndpointBench(b, newSyntheticCatalog(500, 150), false, "/api/v1/lists/1/receipt")
+}
+
+func BenchmarkReceipt150_Warm(b *testing.B) {
+	runEndpointBench(b, newSyntheticCatalog(500, 150), true, "/api/v1/lists/1/receipt")
+}
+
 func BenchmarkListGet50_Cold(b *testing.B) {
 	runEndpointBench(b, newSyntheticCatalog(500, 50), false, "/api/v1/lists/1")
 }
